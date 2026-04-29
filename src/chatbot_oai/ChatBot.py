@@ -4,6 +4,7 @@ r"""
 ```python
 from chatbot_oai import BotConfig, ChatBot
 
+# 默认使用DashScope（Alibaba）平台的qwen3.5-plus模型，需要设定环境变量`DASHSCOPE_API_KEY`指定api_key
 bot = ChatBot(BotConfig())
 print(bot.chat("你好！简单介绍一下自己"))
 ```
@@ -159,3 +160,39 @@ class ChatBot:
 
     def show_context(self):
         print(self._messages)
+
+
+# if __name__ == "__main__":
+
+#     bot_conf = BotConfig(
+#         # 维持默认设置（Alibaba DashScope平台）
+#         # model="deepseek-v4-flash",
+#         temperature=1.0,    # TODO：现在dashscope要求temperature必须为float而不能是None了？？
+#         extra_body={"enable_thinking": False},
+
+#         # 调用本地模型
+#         # base_url="http://localhost:9998/v1",
+#         # env_key_name="PRIVATE_KEY",     # 需要手动设置环境变量
+        
+#         # 通过OpenRouter调用模型
+#         # base_url="https://openrouter.ai/api/v1",
+#         # env_key_name="OPENROUTER_API_KEY",  # 需要手动设置环境变量
+#         # extra_body={"reasoning": {"enabled": False}},   # 适用于OpenRouter的参数，关闭思考功能
+
+#         # 调用通过阿里FunctionAI部署的模型
+#         # base_url="https://qwen-b-a-gcmzol-idritxyuxj.cn-hangzhou.fcapp.run/v1",
+#         # env_key_name="ALI_FC_KEY",  # 需要手动设置环境变量
+#         # model="tclf90/Qwen3.6-27B-AWQ",
+#         # extra_body={"enable_thinking": False}
+
+#         # 调用DeepSeek的模型
+#         # base_url="https://api.deepseek.com",
+#         # env_key_name="DEEPSEEK_API_KEY",    # 需要手动设置环境变量
+#         # model="deepseek-v4-flash",
+#         # extra_body={"thinking": {"type": "disabled"}},
+
+#         # 其他设置
+#         # response_format={"type": "json_object"},    # 以JSON对象格式返回响应，方便解析
+#     )
+#     bot = ChatBot(bot_conf)
+#     print(f"{'-' * 10}\n\n{bot.chat('你好！简单介绍一下自己')}\n\ntoken_usage: {ChatBot.token_usage}")

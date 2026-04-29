@@ -20,7 +20,7 @@ pip install chatbot-oai
 ```python
 from chatbot_oai import BotConfig, ChatBot
 
-bot = ChatBot(BotConfig(temperature=0.7))
+bot = ChatBot(BotConfig())
 response = bot.chat("Hello! Introduce yourself.")
 print(response)
 ```
@@ -37,6 +37,7 @@ bot_conf = BotConfig(
     base_url="https://openrouter.ai/api/v1",
     env_key_name="OPENROUTER_API_KEY",
     model="qwen3.5-flash",
+    temperature=0.7,
     extra_body={"reasoning": {"enabled": False}},
 )
 ```
