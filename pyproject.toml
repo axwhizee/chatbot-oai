@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling >= 1.26"]
+build-backend = "hatchling.build"
+
+[project]
+name = "chatbot-oai"
+version = "0.0.1"
+authors = [
+  { name="OwlCat", email="richardcoles@qq.com" },
+]
+description = "An out-of-the-box chat module supporting custom tool registration and invocation via OpenAI SDK"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = [
+    "openai >= 1.0",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/chatbot_oai"]
+
+[project.urls]
+Homepage = "https://github.com/axwhizee/chatbot-oai"
+Issues = "https://github.com/axwhizee/chatbot-oai/issues"
