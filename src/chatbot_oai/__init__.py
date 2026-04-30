@@ -1,3 +1,5 @@
-from .ChatBot import BotConfig, ChatBot
+from .chatbot import BotConfig, ChatBot
+from importlib.metadata import version
 
-__all__ = ["BotConfig", "ChatBot"]
+__version__ = version("chatbot-oai")
+__all__ = ["BotConfig", "ChatBot", "__version__"]

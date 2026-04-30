@@ -1,75 +1,116 @@
 # chatbot-oai
 
-An out-of-the-box chat module for OpenAI-compatible APIs, supporting custom tool registration and invocation. Based on the [OpenAI Python SDK](https://github.com/openai/openai-python).
+> An out-of-the-box, lightweight Python module for building production-ready chat applications with [OpenAI-compatible APIs](https://github.com/openai/openai-python). Features automatic tool/function calling, multi-round reasoning loops, flexible provider routing, and built-in token tracking.
 
-## Features
-
-- Easy-to-use chat interface with OpenAI-compatible APIs
-- Custom tool registration and automatic tool call handling
-- Token usage tracking
-- Flexible configuration via `BotConfig`
-
-## Installation
+## 📦 Installation
 
 ```bash
 pip install chatbot-oai
 ```
 
-## Quick Start
+## 🚀 Quick Start
+
+A minimal working example using the default OpenRouter endpoint:
 
 ```python
 from chatbot_oai import BotConfig, ChatBot
 
 bot = ChatBot(BotConfig())
-response = bot.chat("Hello! Introduce yourself.")
+response = bot.chat("Hello! Please introduce yourself briefly.")
 print(response)
 ```
 
-## Configuration
+## ⚙️ Configuration
 
-Custom API endpoints with openrouter as an example:
+All settings are managed through the `BotConfig` dataclass. When instantiated without arguments, it defaults to the OpenRouter platform and reads `OPENROUTER_API_KEY` from your environment.
+
+### 🔑 Environment Variable Setup
+
+The module validates that your API key exists at initialization. Set it in your shell:
+
+```bash
+export OPENROUTER_API_KEY="sk-xxxxxxxx"
+```
+
+It's NOT recommanded to deliver API Key directly like `bot_config = BotConfig(api_key="sk-xxxxxxxx")`
+
+### 🌍 Multi-Provider Support
+
+Switch endpoints effortlessly by overriding `base_url`, `env_key_name`, and `model`. Provider-specific quirks can be passed via `extra_body`.
+
+#### Local vLLM / llama.cpp
 
 ```python
-from chatbot_oai import BotConfig
-
-# OpenRouter
 bot_conf = BotConfig(
-    base_url="https://openrouter.ai/api/v1",
-    env_key_name="OPENROUTER_API_KEY",
-    model="qwen3.5-flash",
-    temperature=0.7,
-    extra_body={"reasoning": {"enabled": False}},
+    base_url="http://localhost:9998/v1",
+    env_key_name="PRIVATE_KEY",  # Many local servers require a dummy key
+    model="Qwopus-9B-Q4_K_M.gguf",
 )
 ```
 
-Set your API key via environment variable:
+#### DeepSeek Official API
 
-```bash
-export OPENROUTER_API_KEY="your-api-key"
+```python
+bot_conf = BotConfig(
+    base_url="https://api.deepseek.com",
+    env_key_name="DEEPSEEK_API_KEY",
+    model="deepseek-v4-flash",
+    extra_body={"thinking": {"type": "disabled"}},
+)
 ```
 
-### Custom Tools
+### 🛠️ Custom Tools & Automatic Function Calling
+
+Register Python functions as tools. The LLM will automatically decide when to call them, the module will execute them, feed results back into the context, and continue until no more tools are requested.
+
+#### 1. Define Your Function
 
 ```python
 def get_weather(city: str) -> str:
-    return f"The weather in {city} is sunny."
+    """Returns weather information for a given city."""
+    # Replace with real API call or mock data
+    return f"The weather in {city} is currently sunny with 22°C."
+```
 
-tool_schema = {
+#### 2. Create the OpenAI-Compatible Schema
+
+```python
+weather_schema = {
     "type": "function",
     "function": {
         "name": "get_weather",
-        "description": "Get weather for a city",
+        "description": "Retrieve current weather conditions for a specific city.",
         "parameters": {
             "type": "object",
             "properties": {
                 "city": {"type": "string", "description": "City name"}
             },
-            "required": ["city"],
-        },
-    },
+            "required": ["city"]
+        }
+    }
 }
+```
 
-bot.tool_register(tool_schema, "get_weather", get_weather)
+#### 3. Register & Use
+
+```python
+bot = ChatBot(BotConfig())
+bot.tool_register(weather_schema, "get_weather", get_weather)
+
 response = bot.chat("What's the weather in Beijing?")
 print(response)
 ```
+
+#### 🔁 How It Works Internally
+
+1. User sends a prompt → LLM decides whether to call a tool
+2. If tool calls are returned, `_tools_handler()` parses JSON arguments, executes the registered Python callable, and captures output
+3. Failed executions are caught, logged, and returned as structured error strings so the LLM can self-correct
+4. Tool results are appended to conversation history as `"tool"` role messages
+5. Loop continues until `completion.choices[0].message.tool_calls` is empty or `max_tool_call_round` is reached
+
+> You can use `bot.context` to show full chat contexts.
+
+## 📄 License
+
+MIT

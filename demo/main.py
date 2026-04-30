@@ -2,24 +2,26 @@ r"""
 开箱即用的，具备记忆功能的助理聊天机器人
 
 ```python
-# 默认使用DashScope（Alibaba）平台的qwen3.5-plus模型，需要设定环境变量`DASHSCOPE_API_KEY`指定api_key
+# 默认使用 OpenRouter 平台的 nemotron-3-super 模型，需要设定环境变量`DASHSCOPE_API_KEY`指定api_key
 bot = ChatBot(BotConfig)
 print(bot.chat("你好！简单介绍一下自己"))
 ```
 """
-import json
 import logging
+
+logging.basicConfig(level=logging.DEBUG)
+
+import json
+logger = logging.getLogger(__name__)
 from pathlib import Path
 from chatbot_oai import BotConfig, ChatBot
 from openai.types.chat import (
     ChatCompletionToolUnionParam,
 )
 
-logging.basicConfig(level=logging.INFO)
-
 class MemBot:
-    stm_file = Path("memory_stm.json")
-    ltm_file = Path("memory_ltm.json")
+    stm_file = Path("demo/memory_stm.json")
+    ltm_file = Path("demo/memory_ltm.json")
     # 两个工具的 json schema 定义，用于注册工具调用
     add_mem_schema: ChatCompletionToolUnionParam = {
             "type": "function",     # 函数元素
@@ -86,8 +88,10 @@ class MemBot:
     def chat(self) -> None:
         """直接支持多轮对话的ChatBot"""
         print("Luna会记住关于你的一切，有什么想问的？\n\n")
+
         while True:
             prompt = input("(输入`q`则退出)\n...\b\b\b")
+            self._update_sys_prompt()   # 更新提示词
             if prompt.strip().lower() == "q":
                 break
             elif not prompt:
@@ -96,15 +100,16 @@ class MemBot:
             else:
                 result = self.bot.chat(prompt)
             self.last_word = result     # 更新last_word
-            self._update_sys_prompt()   # 更新提示词
-            # 清除所有message，只保留`sys_prompt`和`user_prompt`
             print(f"---\n\n{result}\n\n---")
-            print(f"累积使用 {MemBot.token_usage()} Tokens")
+            print(f"累积使用 {ChatBot.token_usage} Tokens")
+
+            # logger.debug(self.bot.context)
+            # 清除所有message，只保留`sys_prompt`
             while True:
-                logging.info(f"移除消息: {self.bot._messages.pop()['role']}")
-                if self.bot._messages[-1].get("role") == "user" and self.bot._messages[-2].get("role") == "system":
+                logger.debug(f"移除消息: {self.bot._messages.pop()['role']}")
+                if self.bot._messages[-1].get("role") == "system":
                     break
-        print(f"\n对话结束，共使用 {MemBot.token_usage()} Tokens")
+        print(f"\n对话结束，共使用 {ChatBot.token_usage} Tokens")
 
     def _add_memory(
             self,
@@ -121,7 +126,7 @@ class MemBot:
             memory[key] = value
             with open(file, 'w', encoding='utf-8') as f:
                 json.dump(memory, f, ensure_ascii=False, indent=4)
-            logging.info(f"记忆：\"{key}\" 增加成功！")
+            logger.debug(f"记忆：\"{key}\" 增加成功！")
             i += 1
         return f"add_memory 成功执行 {i} 次！"
 
@@ -138,44 +143,21 @@ class MemBot:
             memory.pop(key)
             with open(file, 'w', encoding='utf-8') as f:
                 json.dump(memory, f, ensure_ascii=False, indent=4)
-            logging.info(f"记忆：\"{key}\" 删除成功！")
+            logger.debug(f"记忆：\"{key}\" 删除成功！")
             i += 1
         return f"del_memory 成功执行 {i} 次！"
 
     def _get_memfile(self, file: Path) -> dict:
         if not file.exists():
-            logging.warning(f"记忆文件{file}不存在！")
-            file.touch()
-            file.write_text("{\n    \"DelMe\": \"None\"\n}", encoding='utf-8')
-        with open(file, 'r', encoding='utf-8') as f:
+            logger.warning(f"记忆文件{file}不存在！")
+            file.write_text("{}", encoding="utf-8")
+        with file.open("r", encoding="utf-8") as f:
             return json.load(f)
 
-    def _update_sys_prompt(self, sys_prompt: str | None = None)->None:  # 已经尽可能优化了token消耗
-        # 直接修改消息列表，不涉及BotConfig类
-        self.bot._messages[0]["content"] = sys_prompt or (
-            # "你叫**Luna**，你拥有记忆！\n"
-            # "【短期记忆(STM)：有效期为单次对话，需经常更新】\n"
-            # f"```json\n{ChatBot.get_memfile(ChatBot.stm_file)}\n```\n"
-            # "【长期记忆(LTM)：有效期长久，重要信息】\n"
-            # f"```json\n{ChatBot.get_memfile(ChatBot.ltm_file)}\n```\n"
-            # "你需要调用工具`add_memory`增加记忆，调用工具`del_memory`删除记忆！，或一并调用！\n"
-            # "用户的输入中可能会以括号`（）`表示正发生的事情或动作，但你**不能**这样做\n"
-            # "有如下要求：\n"
-            # "1. 每条记忆应当专注于某一对象，要尽可能调用工具来删除相似记忆，增加整合记忆\n"
-            # "2. 应当认为现存的记忆是未整理的，每当获取新的信息，就尽快调用工具来调整记忆\n"
-            # "3. 记忆条目中的 key 应当是简洁而鲜有描述性词语的陈述或疑问，详细内容都在 value 中\n"
-            # "4. 不必强调或提示你具备的功能或正在操作记忆（你们在聊天！），对话需自然口语化\n"
-            # "5. 遇到不知道的事时大方承认，可以请教用户，但可别反问用户问你的事\n"
-            # "6. 如果交谈中你提起一些记忆以外你知道的客观事实（常识），也可增加到记忆中\n"
-            # f"最后为保证对话连贯，补充你在上一次对话中的完整回复如下：{ChatBot.last_word}"
-            # ------------------------ 新旧版本 System Prompt 分割线 ------------------------ #
-            "你是Luna，拥有动态记忆的助手\n"
-            "<mamory>\n"
-            "【短期记忆 (STM) - 单次对话有效】\n"
-            f"<stm>{self._get_memfile(self.stm_file)}</stm>\n"
-            "【长期记忆 (LTM) - 持久重要信息】\n"
-            f"<ltm>{self._get_memfile(self.ltm_file)}</ltm>\n"
-            "</memory>\n"
+    def _update_sys_prompt(self, sys_prompt: str | None = None)->None:
+        # TODO 涉及私有属性，后续再优化
+        self.bot._messages[0]["content"] = sys_prompt or (  # 已经尽可能优化了token消耗
+            "你是Luna，拥有动态记忆的助手，你需要严格遵守下面规则，在管理自己的记忆的同时响应用户的请求！\n"
             "<rules>\n"
             "* 即时整理：总结对话中所有信息，与现有记忆比较，调用工具删除旧记忆、添加新记忆、合并相似记忆\n"
             "* 条目规范：Key需简洁（陈述/疑问句），Value包含详情。每条记忆聚焦单一事实或对象\n"
@@ -185,45 +167,44 @@ class MemBot:
             "* 未知处理：遇到不了解的事情大方承认或请教用户，**禁止**反问用户关于他们刚才提出的问题\n"
             f"* 连贯性：结合上次对话中你的回复继续对话，这段回复的优先级应低于现有记忆 -> {self.last_word}\n"
             "</rules>"
+            "下面是你的记忆，你需要使用工具积极地不断调整它们"
+            "<mamory>\n"
+            "【短期记忆 (STM) - 单次对话有效】\n"
+            f"<stm>{self._get_memfile(self.stm_file)}</stm>\n"
+            "【长期记忆 (LTM) - 持久重要信息】\n"
+            f"<ltm>{self._get_memfile(self.ltm_file)}</ltm>\n"
+            "</memory>\n"
             # TODO 也许有效的更新模式是，总结信息并写入到记忆文件中，而不是判断哪些需要记忆，这样也能贴合一般的上下文拼接
         )
+        logger.debug("sys_prompt 已更新")
 
-    @classmethod
-    def token_usage(cls):
-        return ChatBot.token_usage
 
 # 测试模块
 if __name__ == "__main__":
 
     bot_config = BotConfig(
-        # 维持默认设置（Alibaba DashScope平台）
-        # model="deepseek-v4-flash",
-        temperature=1.0,    # TODO 现在dashscope要求temperature必须为float而不能是None了？？
-        extra_body={"enable_thinking": False},
+        # 维持默认设置（通过 OpenRouter 调用模型）
+        extra_body={"reasoning": {"enabled": False}},   # 适用于OpenRouter的参数，关闭思考功能
+        base_url="https://openrouter.ai/api/v1",
+        env_key_name="OPENROUTER_API_KEY",     # 需要手动设置环境变量
+        model="tencent/hy3-preview:free"
 
         # 调用本地模型
         # base_url="http://localhost:9998/v1",
         # env_key_name="PRIVATE_KEY",     # 需要手动设置环境变量
-        
-        # 通过OpenRouter调用模型
-        # base_url="https://openrouter.ai/api/v1",
-        # env_key_name="OPENROUTER_API_KEY",  # 需要手动设置环境变量
-        # extra_body={"reasoning": {"enabled": False}},   # 适用于OpenRouter的参数，关闭思考功能
+        # model="Qwopus-9B-Q4_K_M.gguf"
 
-        # 调用通过阿里FunctionAI部署的模型
-        # base_url="https://qwen-b-a-gcmzol-idritxyuxj.cn-hangzhou.fcapp.run/v1",
-        # env_key_name="ALI_FC_KEY",  # 需要手动设置环境变量
-        # model="tclf90/Qwen3.6-27B-AWQ",
-        # extra_body={"enable_thinking": False}
+        # 通过 Alibaba DashScope 调用模型
+        # base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
+        # env_key_name="DASHSCOPE_API_KEY",  # 需要手动设置环境变量
+        # model="qwen3.5-plus",
+        # extra_body={"enable_thinking": False},  # 适用于 DashScope 平台的参数，关闭思考功能
 
         # 调用DeepSeek的模型
         # base_url="https://api.deepseek.com",
         # env_key_name="DEEPSEEK_API_KEY",    # 需要手动设置环境变量
         # model="deepseek-v4-flash",
         # extra_body={"thinking": {"type": "disabled"}},
-
-        # 其他设置
-        # response_format={"type": "json_object"},    # 以JSON对象格式返回响应，方便解析
     )
     bot = MemBot(bot_config)
     bot.chat()
