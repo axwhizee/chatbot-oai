@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "chatbot-oai"
-version = "0.1.0"
+version = "0.2.1"
 authors = [
   { name="OwlCat", email="richardcoles@qq.com" },
 ]
