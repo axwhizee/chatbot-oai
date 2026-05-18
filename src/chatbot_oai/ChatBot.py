@@ -27,6 +27,7 @@ import os
 import json
 import logging
 from dataclasses import dataclass
+from time import time
 from typing import Any, Callable
 from openai import OpenAI
 from openai.types.chat import (
@@ -56,7 +57,7 @@ class BotConfig:
     response_format: ResponseFormat | None = None
     extra_body: dict[str, Any] | None = None
 
-    max_tool_call_round: int = 10
+    max_tool_call_round: int = 10   # 最高工具调用次数
 
     def __post_init__(self):
         if not self.api_key:
@@ -69,7 +70,8 @@ class BotConfig:
 
 class ChatBot:
 
-    token_usage: int = 0    # 所有实例共享统计
+    token_usage: int = 0    # 记录目前为止使用的token
+    token_ps: float = 0     # 记录最新的平均tps
 
     def __init__(
             self,
@@ -91,6 +93,7 @@ class ChatBot:
         completion = self._get_responce()
         tool_call_round = 0
         while completion.choices[0].message.tool_calls:
+            _logger.debug("Tool calling detected")
             tool_call_round += 1
             if tool_call_round > self.bot_config.max_tool_call_round:
                 raise ValueError("Tool call rounds exceeded!")
@@ -105,6 +108,7 @@ class ChatBot:
         return content
 
     def _get_responce(self) -> ChatCompletion:
+        timer = time()
         _logger.debug("Request sent")
         completion = self._client.chat.completions.create(
             messages=self._messages,
@@ -118,10 +122,15 @@ class ChatBot:
             response_format=self.bot_config.response_format,
             extra_body=self.bot_config.extra_body,
         )
-        _logger.debug("Request received")
+        _logger.debug("Responce received")
         if completion.usage:
-            ChatBot.token_usage += completion.usage.total_tokens
-            _logger.warning("Warning: token_usage not available")
+            tokens = completion.usage.total_tokens
+            timer = time() - timer
+            ChatBot.token_usage += tokens
+            ChatBot.token_ps = tokens / timer
+            _logger.debug(f"Average Token Throughput: {ChatBot.token_ps:.2f} tps in {timer:.2f} secs")
+        else:
+            _logger.warning("Token_usage not available!")
         return completion
 
     def tool_register(self,
@@ -153,15 +162,15 @@ class ChatBot:
                 ]
             }
         )
-        _logger.debug("Processing tool call")
         for tool_call in tool_calls:
             func_name = tool_call.function.name
             func_args: dict = json.loads(tool_call.function.arguments)
+            _logger.debug(f"Processing tool call: {func_name}")
             try:
                 tool_result = self._tool_map[func_name](**func_args)
                 _logger.debug(f"Tool call: {func_name} successful")
             except Exception as e:
-                tool_result = f"Tool call: {func_name} with Args: {func_args} FAILED!"
+                tool_result = f"ERROR: Tool call <{func_name}> with Args <{func_args}> FAILED!"
                 logging.error(f"Tool call: {func_name} with Args: {func_args} FAILED!: {e}")
             self._messages.append({
                 "role": "tool",

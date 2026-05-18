@@ -8,16 +8,18 @@ print(bot.chat("你好！简单介绍一下自己"))
 ```
 """
 import logging
-
-logging.basicConfig(level=logging.DEBUG)
-
 import json
-logger = logging.getLogger(__name__)
 from pathlib import Path
 from chatbot_oai import BotConfig, ChatBot
 from openai.types.chat import (
     ChatCompletionToolUnionParam,
 )
+
+logging.basicConfig(
+    level=logging.DEBUG,  # 设置全局最低级别为 DEBUG
+    format='%(asctime)s - %(name)s(%(levelname)s): %(message)s' # 建议加上时间戳和名称，方便排查
+)
+logger = logging.getLogger(__name__)
 
 class MemBot:
     stm_file = Path("demo/memory_stm.json")
@@ -29,19 +31,19 @@ class MemBot:
                 "name": "add_memory",   # 工具名称
                 "description": "调用该工具，会在记忆列表中添加若干条新的记忆",  # 工具描述
                 "parameters": {         # 工具参数
-                    "type": "object",   # 参数的类型为JSON对象
-                    "properties": {     # JSON对象的属性表
-                        "mem_keys": {       # 参数对象的第一个属性：记忆键
+                    "type": "object",   # JSON对象
+                    "properties": {
+                        "mem_keys": {       # 第一个属性：记忆键
                             "type": "array",    # 记忆键的值是数组
                             "items": {"type": "string"},    # 数组中的属性是string
                             "description": "若干条记忆描述，可以使用问句或简单陈述，不应当重复"
                         },
-                        "mem_values": {     # 参数对象的第二个属性：记忆值
+                        "mem_values": {     # 第二个属性：记忆值
                             "type": "array",
                             "items": {"type": "string"},
                             "description": "与记忆描述依次对应的记忆内容，描述的解答或详情"
                         },
-                        "categories": {
+                        "categories": {     # 第三个属性：分类
                             "type": "array",
                             "items": {"type": "string"},
                             "description": "与记忆描述依次对应的记忆分类",
@@ -184,10 +186,7 @@ if __name__ == "__main__":
 
     bot_config = BotConfig(
         # 维持默认设置（通过 OpenRouter 调用模型）
-        extra_body={"reasoning": {"enabled": False}},   # 适用于OpenRouter的参数，关闭思考功能
-        base_url="https://openrouter.ai/api/v1",
-        env_key_name="OPENROUTER_API_KEY",     # 需要手动设置环境变量
-        model="tencent/hy3-preview:free"
+        # extra_body={"reasoning": {"enabled": False}},   # 适用于OpenRouter的参数，关闭思考功能
 
         # 调用本地模型
         # base_url="http://localhost:9998/v1",
@@ -197,7 +196,8 @@ if __name__ == "__main__":
         # 通过 Alibaba DashScope 调用模型
         # base_url="https://dashscope.aliyuncs.com/compatible-mode/v1",
         # env_key_name="DASHSCOPE_API_KEY",  # 需要手动设置环境变量
-        # model="qwen3.5-plus",
+        # model="qwen3.6-plus",
+        # temperature=1,  # 无语
         # extra_body={"enable_thinking": False},  # 适用于 DashScope 平台的参数，关闭思考功能
 
         # 调用DeepSeek的模型
